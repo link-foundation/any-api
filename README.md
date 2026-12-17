@@ -1,14 +1,15 @@
 # Any API
 
-Read a web page once and get its original source, structured fields and a [Links Notation](https://github.com/link-foundation/links-notation) document containing both. The JavaScript API accepts live HTTP(S) URLs and saved pages. It runs on Node, Bun and Deno.
+Turn an HTTP(S) response or saved capture into a [Links Notation](https://github.com/link-foundation/links-notation) document with its source, structured content, questions and available operations. Use the same views in the JavaScript library, CLI, HTTP service and Docker image. JSON, YAML and XML are available for each view.
 
 ## Quick Start
 
-From this checkout, install dependencies and try five offline examples. The package and executable retain their existing template names for compatibility.
+With Node.js 24 in this checkout, install dependencies and try five offline examples. The package and executable retain their existing template names for compatibility.
 
 ```bash
 npm ci
 node examples/pages.js
+node bin/example-package-name.js convert examples/capture.json
 node bin/example-package-name.js page https://en.wikipedia.org/wiki/JavaScript
 node bin/example-package-name.js page https://example.com/ --json
 ```
@@ -35,26 +36,73 @@ page:
   source (url 'https://example.com/note') (requestedUrl 'https://example.com/note') (contentType text/plain) (encoding text)
   structured (kind text) (text 'Hello world')
   raw 'Hello world'
+  document (operations) (questions)
 ```
 
 ### Page API
 
-Both functions return `{ source, structured, raw, notation }`. See the [type definitions](src/api.d.ts) and [runnable examples](examples/pages.js). Use the same named imports from the installed package root.
+Both functions return `{ source, structured, raw, document, notation }`. See the [type definitions](src/api.d.ts) and [runnable examples](examples/pages.js). Use the same named imports from the installed package root.
 
-| Input                                        | Structured result                                                                                                                                                         |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Wikipedia HTML                               | `article` with title, language, lead paragraphs and ordered sections with heading levels and paragraphs                                                                   |
-| Stack Overflow HTML or a Schema.org question | `question` with the question post, tags and ordered answers, including acceptance, code blocks, scores, authors and IDs where present                                     |
-| Other HTML                                   | `page` with headings and whitespace-normalized text. All HTML kinds include title, language, description and resolved HTTP(S) links from the selected content.            |
-| JSON and +json                               | `json` with a typed tree of members and values. Invalid input, unsafe integers, nonfinite numbers, over 20 nested levels or over 50,000 nodes give `text` with a warning. |
-| Text and XML                                 | `text` with the original decoded string                                                                                                                                   |
-| Other or undecodable HTTP bodies             | `binary` with byte count and base64 in `raw`                                                                                                                              |
+| Input                                        | Structured result                                                                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Wikipedia HTML                               | `article` with title, language, lead paragraphs and ordered sections with heading levels and paragraphs                                                            |
+| Stack Overflow HTML or a Schema.org question | `question` with the question post, tags and ordered answers, including acceptance, code blocks, scores, authors and IDs where present                              |
+| Other HTML                                   | `page` with headings and whitespace-normalized text. All HTML kinds include title, language, description and resolved HTTP(S) links from the selected content.     |
+| JSON, YAML and LINO object responses         | `json`, `yaml` or `lino` with typed members and values. Unsafe integers, nonfinite numbers, over 20 nested levels or over 50,000 nodes give `text` with a warning. |
+| XML, WSDL and SOAP                           | `xml` or `soap` with namespaces, attributes and ordered mixed content. No DTDs. Limit of 24 levels and 50,000 elements.                                            |
+| Plain text or invalid structured input       | `text` with the original decoded string and a warning on parse failure                                                                                             |
+| Other or undecodable HTTP bodies             | `binary` with byte count and base64 in `raw`                                                                                                                       |
 
-- `convertPage(raw, { url, contentType, requestedUrl })` takes Unicode text. Set `url` to the final page URL for site recognition and relative links. The original request URL defaults to it. The default content type is HTML.
-- `fetchPage(url, { signal, timeoutMs, maxBytes, fetch })` defaults to 15 seconds and 4 MiB of streamed body data. It uses native Fetch with credentials omitted, follows redirects and records both URLs. An injected Fetch implementation must honor the abort signal. Text uses the HTTP charset or UTF-8. Missing content type defaults to HTML. Non-success responses, invalid URLs, aborted requests and oversized bodies reject.
-- A single `page:` definition scopes the source, structured fields and raw value. Lists contain ordered `item` links. Use the Links Notation parser to read quoted and encoded references. The `raw` field preserves decoded source before extraction, including scripts, comments and whitespace. Treat it as untrusted and potentially sensitive. Pass the whole record to downstream processors only when appropriate.
+`convertPage(raw, { url, contentType, requestedUrl })` takes Unicode text and performs no network access or script execution. Supply the final URL for relative links and site recognition. The request URL defaults to it. The default content type is HTML. For [web-capture](https://github.com/link-assistant/web-capture) output, pass the captured HTML, text, Markdown or JSON string with its media type. Shared-dialog JSON retains source evidence and pairs user turns with adjacent replies.
 
-The reader handles supplied markup without executing scripts, loading subresources or bypassing access controls. Use saved or rendered HTML for script-only pages or when a site declines automated requests. Extraction reflects the delivered page, including any pagination. Use trusted URLs. For a service accepting outside input, enforce network access controls on the original request and every redirect. The library can reach any host available to the caller.
+`fetchPage(url, options)` defaults to 15 seconds and 4 MiB per response. Direct requests omit credentials, follow redirects and record both URLs. Text uses the HTTP charset or UTF-8. Missing content type defaults to HTML. Use `signal`, `timeoutMs`, `maxBytes` and an optional `trace(stage)` callback for cancellation, limits and diagnostics. An injected `fetch` must honor the abort signal and defaults to direct access unless you also supply `render`.
+
+The `page:` definition scopes the source, structured fields, raw value and document. Lists use ordered `item` links. Use the Links Notation parser for quoted and encoded values. Treat raw captures as sensitive, untrusted data. They include scripts, comments and whitespace.
+
+### Rendering JavaScript pages
+
+Install Chromium for browser access with `npx playwright install --with-deps --only-shell chromium` or set `ANY_API_CHROMIUM` to a compatible executable. Run `node examples/browser.js` to test against a local site.
+
+By default, selected connection failures, HTTP 403 or 503, recognizable challenge pages and empty JavaScript shells trigger a single [Browser Commander](https://github.com/link-foundation/browser-commander) attempt in a new Playwright context. Set `browser: 'never'` (`--direct`) to prevent script execution or `browser: 'always'` (`--browser`) for pages with partial initial content. With rendering, `source.captureMethod` is `browser` and `raw` is the rendered DOM. A successfully read initial shell remains in `document.initial`. Persistent refusals and recognized challenges raise errors. Use a permitted saved capture if access is unavailable.
+
+### From pages to operations
+
+`pageView(page, view)` selects `page`, `api`, `questions`, `schema` or `openapi`. Run the same view as a CLI command with a URL and optional `--lino`, `--json`, `--yaml` or `--xml`. For example, run `node bin/example-package-name.js api https://example.com/ --yaml`.
+
+```js
+import { convertPage, formatView, pageView } from './src/api.js';
+
+const page = convertPage('<pre>GET /books/{id}</pre>', {
+  url: 'https://example.com/manual',
+});
+console.log(formatView(pageView(page, 'api')));
+console.log(formatView(pageView(page, 'openapi'), 'json'));
+```
+
+- `document` includes HTML tables and images, question and answer evidence, and operations found in forms, service links, HTTP examples and embedded descriptions. Discovery also recognizes OpenAPI, Swagger, WSDL 1.1, SOAP 1.1/1.2, GraphQL introspection and LINO service responses. Linked descriptions can be read with another `fetchPage` call. Empty results mean no supported evidence was found. Discovery cannot infer arbitrary server behavior.
+- `describeApi(page)` includes the service routes, operations, questions and schema. `generateSchema(page)` infers JSON Schema 2020-12 for the observed page record. The default schema representation uses the Links Notation object codec. The upstream `lino-schema` grammar and validator are [still unavailable](https://github.com/link-foundation/lino-schema/issues/1). `generateOpenApi(page)` describes the service in OpenAPI 3.1 with invocation examples, `x-operations` and `x-questions`.
+- Inspect each operation before calling `invokeApi({ ...operation, params: { id: '7' } })` or `invoke request.json`. Values fill path placeholders, then query parameters or URL-encoded POST fields. For SOAP supply the XML envelope as a string in `body` along with the discovered `contentType` and `action`. For GraphQL supply a JSON request string. Invocation returns `{ status, method, page }`, including upstream error responses. Discovery never submits a request on your behalf.
+
+### HTTP service and Docker
+
+```bash
+ANY_API_ORIGINS=https://example.com node bin/example-package-name.js serve 8080
+# Alternatively, build and run the same service with Chromium
+docker build -t any-api .
+docker run --rm -p 127.0.0.1:8080:8080 -e ANY_API_ORIGINS=https://example.com any-api
+```
+
+```bash
+curl http://127.0.0.1:8080/.well-known/lino-api
+curl http://127.0.0.1:8080/.well-known/openapi.json
+curl -G --data-urlencode 'url=https://example.com/' http://127.0.0.1:8080/api
+curl -H 'Content-Type: application/json' -H 'Accept: application/json' \
+  --data-binary @examples/capture.json http://127.0.0.1:8080/convert
+```
+
+GET `/page`, `/api`, `/questions`, `/schema` or `/openapi` with a URL-encoded `url` parameter. POST `/convert` with `{ url, raw, contentType?, view? }` for offline conversion or `/invoke` with an invocation object. Both accept `text/lino` and `application/json` up to 1 MiB. The [lino-rest-api](https://github.com/link-foundation/lino-rest-api) client decodes the complete page record including its canonical `notation`. The library and CLI print that notation directly for the page view. Set `Accept` to `text/lino` (default), `application/json`, `application/yaml` or `application/xml`. XML uses typed elements with base64 for strings containing disallowed characters. Errors use LINO or JSON problem details.
+
+The server binds to loopback by default (`ANY_API_HOST`, all interfaces inside Docker). `createService({ allowedOrigins: [] })` denies outbound requests by default. Allow only trusted origins via a list in code or comma-separated `ANY_API_ORIGINS`. Direct redirects are checked at each hop. Restricted rendering blocks redirects, off-list resources and WebSockets. The standalone library and CLI URL commands can reach any host available to the caller. Use authentication, network isolation and resource limits before exposing the service. Callers can submit writes to allowed sites, and the page byte limit does not bound browser memory or subresources.
 
 Read the [case study and verification plan](dev/log/issues/7/pulls/8/README.md) for site evidence, adapter limits and the planned Formal AI handoff.
 
@@ -116,6 +164,10 @@ node bin/example-package-name.js add 2 3
 │   ├── api.js            # Public entry point
 │   ├── pages.js          # HTTP, content conversion and notation
 │   ├── html.js           # HTML extraction
+│   ├── browser.js        # Browser Commander rendering
+│   ├── discovery.js      # Document evidence and API protocols
+│   ├── views.js          # Representations, schemas and descriptions
+│   ├── service.js        # HTTP endpoints
 │   └── api.d.ts          # TypeScript definitions
 ├── tests/                # Test files
 ├── .eslintrc.js          # ESLint configuration
@@ -147,7 +199,7 @@ While `package.json` is the source of truth for dependencies, the template suppo
 - **pnpm**: Uses `pnpm-lock.yaml`
 - **deno**: Uses `deno.json` for configuration
 
-Note: `package-lock.json` is not committed by default to allow any package manager.
+The repository tracks `package-lock.json` and `deno.lock` for repeatable installs.
 
 ### Universal App Example
 
@@ -367,8 +419,7 @@ token can be wired to the same inputs instead of a PAT.
 
 ### Optional Docker Hub Publishing
 
-Docker publishing is disabled by default. To enable it for a project that ships
-a Docker image, add a `Dockerfile` and configure these GitHub Actions settings:
+The included Dockerfile builds and tests the service. Docker publishing is disabled by default. To enable it, configure the following GitHub Actions settings.
 
 | Setting              | Type               | Description                                                                           |
 | -------------------- | ------------------ | ------------------------------------------------------------------------------------- |

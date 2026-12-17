@@ -28,13 +28,38 @@ These observations are from 2026-12-17. Counts describe a particular response. T
 
 ## Component choices and boundaries
 
-[LinkeDOM](https://github.com/WebReflection/linkedom) supplies a DOM and selectors without running a browser. This preserves post boundaries that a text-only reader such as [Readability](https://github.com/mozilla/readability) could collapse. The tradeoff is that dynamic content must already be present. Site-specific REST APIs can supply richer fields but would require separate requests and could describe a different revision. The HTML adapters derive their fields from the same raw input they return.
+[LinkeDOM](https://github.com/WebReflection/linkedom) supplies a DOM and selectors without running a browser. This preserves post boundaries that a text-only reader such as [Readability](https://github.com/mozilla/readability) could collapse. Dynamic content must be present in the input to the parser, either captured by the caller or rendered by the browser adapter. Site-specific REST APIs can supply richer fields but would require separate requests and could describe a different revision. The HTML adapters derive their fields from the same raw input they return.
 
 [Meta-language's indented grammar documents](https://github.com/link-foundation/meta-language/pull/272) motivate a named root with indented children. [Meta-ontology](https://github.com/link-foundation/meta-ontology) separates definition from description and retains provenance during merges. Its [round-trip work](https://github.com/link-foundation/meta-ontology/pull/28) motivated testing the reconstructed values. Each page is an independent document. Consumers merging pages should scope the root to the source URL and revision. Repeated links and posts keep their order and separate observations. Normalization affects extracted text only. Predicate names come from a fixed schema. Even JSON keys are values. The [Links Notation library](https://github.com/link-foundation/links-notation) handles delimiters, comments and encoded references. This is an application vocabulary, with no claim of ontology proofs or grammar execution.
 
 [Formal AI](https://github.com/link-assistant/formal-ai) uses symbolic links and supports [lino-objects-codec](https://github.com/link-foundation/lino-objects-codec). The issue places that processor later. This PR provides a local handoff with no inference or automatic data transfer. A consumer can inspect `page.structured.kind`, process `page.raw` according to `page.source.encoding`, then attach its interpretation as a separate observation tied to the source. It can parse `page.notation` directly with the Links Notation parser or pass the JSON record to the object codec if that wire format is required. Those formats have distinct schemas. The raw reference is the fidelity check. Extracted text cannot reconstruct the HTML.
 
-All adapters are native JavaScript. No Rust jobs, translations or carried implementations are involved. A generic page captures available text and links without guaranteeing site-specific semantics. Binary input has metadata and bytes only. HTML scripts, authenticated browsing, automatic pagination, OCR and live Formal AI processing are outside the page conversion contract.
+All adapters are native JavaScript. No Rust jobs, translations or carried implementations are involved. A generic page captures available text and links without guaranteeing site-specific semantics. Binary input has metadata and bytes only. Only the browser runs page scripts. Authenticated browsing, automatic pagination, OCR and live Formal AI processing are outside the page conversion contract.
+
+## Expanded acceptance plan
+
+The [follow-up request](feedback.json) adds the following requirements. The [integration tests](../../../../../../tests/service.test.js) run without internet access.
+
+| Request | Implementation decision | Verification |
+| --- | --- | --- |
+| Supply web-capture with document and API views | Convert captured HTML, Markdown, text and structured JSON offline with the source URL. Preserve metadata, turns and source evidence. | Shared-dialog turn pairing and evidence, tables, images, source equality, CLI and HTTP conversion |
+| Render when direct access fails | Try Browser Commander in a fresh Playwright context on selected transport failures, HTTP 403/503, challenges and script shells. Retain the successful initial source alongside the rendered DOM. | Injected trace, cancellation, limits, challenge and redirect tests plus the [real Chromium example](../../../../../../examples/browser.js) |
+| Use Links Notation first with JSON, YAML and XML alternatives | Share the same view model across library, CLI, HTTP and container. Use the object codec on the wire so clients receive the entire page including its named notation. | Parse each representation, compare decoded objects, exercise XML controls and HTTP quality exclusions |
+| Identify operations and answered questions on arbitrary pages | Use forms, service links, HTTP snippets, embedded descriptions, FAQ and Q&A metadata, visible heading pairs and dialog turns. Record evidence without submitting forms or crawling links. | Positive and unrelated headings, disabled inputs, invalid targets, multiple questions and both structured HTML formats |
+| Serve LINO REST with ordinary REST access | Use the published application and client, discovery paths, JSON requests and negotiated responses. Default to an empty outbound allowlist. | Loopback requests using both clients, unsupported types, origin checks, SOAP invocation |
+| Generate Links Notation schemas and OpenAPI | Infer observed types and required fields, encode JSON Schema as Links Notation and emit OpenAPI 3.1 with the schema and operation examples. Upstream grammar verification is blocked as detailed below. | Decode via the published codec, compile with Ajv 2020, accept the real record, reject a changed field type and parse deep schemas |
+| Convert REST, SOAP and other APIs automatically | Extract operation metadata from responses, OpenAPI, Swagger, WSDL bindings, GraphQL introspection and LINO descriptions. Bind inputs only on explicit invocation. Convert the result even for error statuses. | Path and query encoding, form bodies, SOAP actions, mixed XML content, invalid DTD, status 422 and discovery round trips |
+| Package and verify every interface, report dependency gaps | Keep a single JS entry point and declarations. Build the non-root image using the npm lock and run the local Chromium example inside the build. | Node, Bun and Deno tests, Docker Image Build Check, [usage](../../../../../../README.md), upstream reports below |
+
+### Research and observations for the follow-up
+
+- [web-capture at 87aba22](https://github.com/link-assistant/web-capture/tree/87aba229491768026e568642d9dee5da2a5dd3d6) offers rendered HTML, text, Markdown, structured search results and shared dialogs. The [Formal AI contract](https://github.com/link-assistant/web-capture/blob/87aba229491768026e568642d9dee5da2a5dd3d6/docs/formalai-contract.md) and shared-dialog implementation informed the handoff. The URL and response media type travel with the original payload. A normalized search response stays a typed tree so provider fields are retained. For a dialog, an adjacent assistant turn can also supply an answer. The integration boundary is a captured response. No credentials or browser profile are imported.
+- Browser Commander 0.10.0 matches the JavaScript dependency used by web-capture. Its [native storage investigation](https://github.com/link-assistant/web-capture/issues/160) and the newer commander's Node requirement informed this choice. The example uses a loopback service and site. A script shell and a site returning 403 to direct Fetch both yielded the rendered heading. A redirected subresource was blocked. A real request for Stack Overflow question 231767 still returned 403 in Chromium. A browser cannot guarantee permission to read a site.
+- [Schema.org FAQPage](https://schema.org/FAQPage) can contain many questions. The document retains each question, including entries without a known answer. A question mark and an adjacent content block give weaker evidence than explicit metadata. Evidence labels let a caller distinguish them. There is no model guessing answers from arbitrary prose.
+- [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.1.html) describes service paths and supports JSON Schema. External operations appear as invocation examples and extensions so generated clients call real service routes. [SOAP 1.2](https://www.w3.org/TR/soap12-part1/) defines the envelope namespace. Inspecting namespaces avoids treating an unrelated XML element named Envelope as SOAP. The caller supplies payloads and parameter values. Discovery reads in-document definitions, without automatically fetching imports or resolving remote references.
+- Live conversion of the [Swagger Petstore description](https://petstore3.swagger.io/api/v3/openapi.json) yielded 19 operations from 17,106 characters. The Wikipedia sample yielded 3 operations, 17 tables and 19 images from 711,323 characters. The Links Notation parser read one root for each page, API, schema and OpenAPI view. Deep input originally exceeded the notation reader's depth bound when expanded into schema properties. Splitting nested schemas into local references preserves validation at the supported input limit.
+- [lino-schema at 2516cd6](https://github.com/link-foundation/lino-schema/tree/2516cd686d4009e204a1f78e876eeec2a34957b8) exports only calculator and delay functions. The npm lookup returned E404. The [upstream discussion and request for generation support](https://github.com/link-foundation/lino-schema/issues/1#issuecomment-7808767093) records the missing syntax, parser and validator. Interoperability with that package cannot be verified. The current schema is JSON Schema 2020-12 in the Links Notation object encoding proposed in that discussion.
+- The published lino-rest-api 0.2.1 selects an explicitly excluded format for `text/lino;q=0,*/*`. The [upstream change](https://github.com/link-foundation/lino-rest-api/pull/13) was present on main. The service ranks the most specific range for each format and handles YAML and XML responses separately. The [upstream report](https://github.com/link-foundation/lino-rest-api/issues/14) covers the release discrepancy and missing serializer extension point.
 
 ## Reproduction
 
@@ -42,10 +67,13 @@ From the repository root with dependencies installed, run the following in seque
 
 ```sh
 node examples/pages.js
-node --test tests/pages.test.js tests/index.test.js tests/package-metadata.test.js
-bun test tests/pages.test.js
-deno test -A --frozen tests/pages.test.js
+node --test tests/service.test.js tests/pages.test.js tests/index.test.js tests/package-metadata.test.js
+bun test tests/service.test.js tests/pages.test.js
+deno test -A --frozen tests/service.test.js tests/pages.test.js
+node bin/example-package-name.js convert examples/capture.json --json
+# With Playwright Chromium installed
+node examples/browser.js
 npm run check
 ```
 
-For a live sample, run `node bin/example-package-name.js page https://en.wikipedia.org/wiki/JavaScript --json`. Compare the result's raw string with the last child's value under the parsed page root. Avoid writing real private pages to test logs.
+For a live sample, run `node bin/example-package-name.js page https://en.wikipedia.org/wiki/JavaScript --json`. Compare the result's raw string with the `raw` child's value under the parsed page root. Avoid writing real private pages to test logs.
