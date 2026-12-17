@@ -46,7 +46,7 @@ Both functions return `{ source, structured, raw, notation }`. See the [type def
 | Wikipedia HTML                               | `article` with title, language, lead paragraphs and ordered sections with heading levels and paragraphs                                                                   |
 | Stack Overflow HTML or a Schema.org question | `question` with the question post, tags and ordered answers, including acceptance, code blocks, scores, authors and IDs where present                                     |
 | Other HTML                                   | `page` with headings and whitespace-normalized text. All HTML kinds include title, language, description and resolved HTTP(S) links from the selected content.            |
-| JSON and +json                               | `json` with a typed tree of members and values. Invalid input, unsafe integers, nonfinite numbers, over 48 nested levels or over 50,000 nodes give `text` with a warning. |
+| JSON and +json                               | `json` with a typed tree of members and values. Invalid input, unsafe integers, nonfinite numbers, over 20 nested levels or over 50,000 nodes give `text` with a warning. |
 | Text and XML                                 | `text` with the original decoded string                                                                                                                                   |
 | Other or undecodable HTTP bodies             | `binary` with byte count and base64 in `raw`                                                                                                                              |
 

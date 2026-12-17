@@ -177,6 +177,15 @@ describe('data and escaping', () => {
     });
   });
 
+  it('stays within the default Links Notation parser nesting limit', () => {
+    for (const depth of [20, 21, 24]) {
+      const raw = `${'{"nested":'.repeat(depth)}0${'}'.repeat(depth)}`;
+      const page = convertPage(raw, { url, contentType: 'application/json' });
+      expect(page.structured.kind).toBe(depth === 20 ? 'json' : 'text');
+      parsePage(page);
+    }
+  });
+
   it('retains the source when JSON exceeds safe depth or precision', () => {
     for (const raw of [
       '9007199254740993',

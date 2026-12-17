@@ -19,8 +19,10 @@ function jsonNode(value, depth = 0, budget = { remaining: 50000 }) {
   if (--budget.remaining < 0) {
     throw new RangeError('JSON exceeds 50000 nodes');
   }
-  if (depth > 48) {
-    throw new RangeError('JSON nesting exceeds 48 levels');
+  // The default Links Notation reader permits 64 levels. An object member
+  // adds three (members, item, value), with room needed for the root and type.
+  if (depth > 20) {
+    throw new RangeError('JSON nesting exceeds 20 levels');
   }
   if (Array.isArray(value)) {
     return {
