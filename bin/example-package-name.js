@@ -13,8 +13,10 @@ const COMMANDS = {
 function usage() {
   return [
     'Usage: example-package-name <command> <left> <right>',
+    '       example-package-name page <url> [--json]',
     '',
     'Commands:',
+    '  page      Fetch Links Notation or the complete JSON record',
     '  add       Add two numbers',
     '  multiply  Multiply two numbers',
     '',
@@ -40,9 +42,32 @@ function parseNumber(value, label) {
   return parsed;
 }
 
+async function runPage(argv, stdout, stderr, request) {
+  const [, url, option] = argv;
+  if (
+    !url ||
+    (option !== undefined && option !== '--json') ||
+    argv.length > 3
+  ) {
+    stderr(usage());
+    return 1;
+  }
+  try {
+    const { fetchPage } = await import('../src/pages.js');
+    const page = await fetchPage(url, { fetch: request });
+    stdout(
+      option === '--json' ? JSON.stringify(page) : page.notation.trimEnd()
+    );
+    return 0;
+  } catch (error) {
+    stderr(error.message);
+    return 1;
+  }
+}
+
 export function runCli(
   argv,
-  { stderr = console.error, stdout = console.log } = {}
+  { stderr = console.error, stdout = console.log, fetch: request } = {}
 ) {
   const [command, left, right] = argv;
 
@@ -54,6 +79,10 @@ export function runCli(
   if (command === '--version' || command === '-v') {
     stdout(readVersion());
     return 0;
+  }
+
+  if (command === 'page') {
+    return runPage(argv, stdout, stderr, request);
   }
 
   const operation = COMMANDS[command];
@@ -91,5 +120,5 @@ function isCliEntryPoint() {
 }
 
 if (isCliEntryPoint()) {
-  process.exitCode = runCli(process.argv.slice(2));
+  process.exitCode = await runCli(process.argv.slice(2));
 }

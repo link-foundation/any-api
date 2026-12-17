@@ -1,10 +1,10 @@
 {
   "name": "@link-foundation/example-package-name",
   "version": "0.11.31",
-  "description": "A JavaScript/TypeScript package template for AI-driven development",
+  "description": "Read web pages as Links Notation with structured data and the original source",
   "type": "module",
-  "main": "src/index.js",
-  "types": "src/index.d.ts",
+  "main": "src/api.js",
+  "types": "src/api.d.ts",
   "bin": {
     "example-package-name": "./bin/example-package-name.js"
   },
@@ -17,8 +17,8 @@
   ],
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
-      "import": "./src/index.js"
+      "types": "./src/api.d.ts",
+      "import": "./src/api.js"
     }
   },
   "scripts": {
@@ -44,10 +44,10 @@
     "changeset:status": "changeset status --since=origin/main"
   },
   "keywords": [
-    "template",
+    "links-notation",
     "javascript",
     "typescript",
-    "ai-driven"
+    "web-extraction"
   ],
   "author": "",
   "license": "Unlicense",
@@ -61,7 +61,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/link-foundation/js-ai-driven-development-pipeline-template.git"
+    "url": "git+https://github.com/link-foundation/any-api.git"
   },
   "engines": {
     "node": ">=20.0.0"
@@ -105,5 +105,9 @@
     "cross-spawn": "^7.1.0",
     "minimatch@>=7 <=11.0.7": "^11.0.8",
     "glob@>=9 <=14.0.1": "^14.0.2"
+  },
+  "dependencies": {
+    "linkedom": "0.18.15",
+    "links-notation": "0.33.0"
   }
 }

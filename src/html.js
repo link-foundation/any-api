@@ -1,0 +1,241 @@
+import { parseHTML } from 'linkedom';
+
+const clean = (value) => value?.replace(/\s+/gu, ' ').trim() || '';
+function text(node) {
+  if (node?.nodeType === 9) {
+    return clean(
+      Array.from(node.childNodes, (child) => child.textContent).join(' ')
+    );
+  }
+  return clean(node?.textContent);
+}
+const selectText = (root, selector) => text(root.querySelector(selector));
+
+function resolveLink(href, base) {
+  try {
+    const url = new globalThis.URL(href, base);
+    if (
+      ['http:', 'https:'].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+    ) {
+      return url.href;
+    }
+  } catch {
+    // Invalid references stay in the source.
+  }
+  return null;
+}
+
+function links(root, base) {
+  const result = [];
+  for (const anchor of root.querySelectorAll('a[href]')) {
+    const url = resolveLink(anchor.getAttribute('href'), base);
+    if (url) {
+      result.push({ url, label: text(anchor) });
+    }
+  }
+  return result;
+}
+
+function article(root) {
+  const lead = [];
+  const sections = [];
+  let paragraphs = lead;
+  for (const node of root.querySelectorAll('p,h2,h3,h4,h5,h6')) {
+    const value = text(node);
+    if (!value) {
+      continue;
+    }
+    if (node.localName === 'p') {
+      paragraphs.push(value);
+    } else {
+      paragraphs = [];
+      sections.push({
+        level: Number(node.localName[1]),
+        heading: value,
+        paragraphs,
+      });
+    }
+  }
+  return { kind: 'article', lead, sections };
+}
+
+const bodySelector = '.js-post-body, .post-text, [itemprop="text"], .s-prose';
+
+function post(node, idAttribute) {
+  const body = node.querySelector(bodySelector);
+  const votes = node.querySelector('.js-vote-count, [itemprop="upvoteCount"]');
+  return {
+    id: node.getAttribute(idAttribute) || '',
+    body: text(body),
+    code: Array.from(
+      body?.querySelectorAll('pre') || [],
+      (block) => block.textContent
+    ),
+    author:
+      selectText(node, '.post-signature.owner .user-details a') ||
+      selectText(node, '.user-details a, [itemprop="author"]'),
+    score: votes?.getAttribute('data-value') || text(votes),
+  };
+}
+
+function stackOverflow(document, question) {
+  const answers = [];
+  for (const node of document.querySelectorAll('.answer, [data-answerid]')) {
+    if (node.parentElement?.closest('.answer, [data-answerid]')) {
+      continue;
+    }
+    const answer = post(node, 'data-answerid');
+    if (answer.body) {
+      answers.push({
+        ...answer,
+        accepted:
+          node.classList.contains('accepted-answer') ||
+          node.getAttribute('itemprop') === 'acceptedAnswer' ||
+          Boolean(
+            node.querySelector('.js-accepted-answer-indicator:not(.d-none)')
+          ),
+      });
+    }
+  }
+  return {
+    kind: 'question',
+    question: post(question, 'data-questionid'),
+    tags: Array.from(question.querySelectorAll('.post-tag'), text),
+    answers,
+  };
+}
+
+const list = (value) => (Array.isArray(value) ? value : [value]);
+const string = (value) => (typeof value === 'string' ? value : '');
+
+function schemaPost(value) {
+  return {
+    id: string(value['@id']) || string(value.url),
+    body: clean(string(value.text)),
+    author: string(value.author?.name) || string(value.author),
+    score:
+      typeof value.upvoteCount === 'number'
+        ? String(value.upvoteCount)
+        : string(value.upvoteCount),
+    code: [],
+  };
+}
+
+// Read embedded data only. Do not fetch contexts or evaluate scripts.
+function schemaQuestion(document) {
+  for (const script of document.querySelectorAll(
+    'script[type="application/ld+json"]'
+  )) {
+    let data;
+    try {
+      data = JSON.parse(script.textContent);
+    } catch {
+      continue;
+    }
+    for (const entry of list(data?.['@graph'] ?? data)) {
+      const question = entry?.mainEntity ?? entry;
+      if (
+        !list(question?.['@type']).includes('Question') ||
+        !string(question.name)
+      ) {
+        continue;
+      }
+      const answers = [];
+      for (const key of ['acceptedAnswer', 'suggestedAnswer']) {
+        for (const answer of list(question[key])) {
+          if (string(answer?.text)) {
+            answers.push({
+              ...schemaPost(answer),
+              accepted: key === 'acceptedAnswer',
+            });
+          }
+        }
+      }
+      return {
+        kind: 'question',
+        title: question.name,
+        question: schemaPost(question),
+        tags: [],
+        answers,
+      };
+    }
+  }
+  return null;
+}
+
+function selectRoots(document, url) {
+  const stack = /(^|\.)stackoverflow\.com$/u.test(url.hostname);
+  const wiki = /(^|\.)wikipedia\.org$/u.test(url.hostname);
+  const question =
+    stack && document.querySelector('#question, .question[data-questionid]');
+
+  const content =
+    wiki &&
+    (document.querySelector('#mw-content-text .mw-parser-output') ||
+      document.querySelector('#mw-content-text') ||
+      document.querySelector('.mw-parser-output'));
+  const root =
+    content ||
+    document.querySelector('main, article, [role="main"]') ||
+    document.querySelector('body') ||
+    document;
+  return {
+    question,
+    root,
+    isArticle: Boolean(
+      content || (wiki && document.querySelector('section[data-mw-section-id]'))
+    ),
+  };
+}
+
+export function readHtml(raw, url) {
+  const { document } = parseHTML(raw);
+  const schema = schemaQuestion(document);
+  const href = document.querySelector('base[href]')?.getAttribute('href');
+  const base = (href && resolveLink(href, url)) || url;
+  for (const node of document.querySelectorAll(
+    'script,style,template,noscript,.mw-editsection,[hidden]'
+  )) {
+    node.remove();
+  }
+  for (const node of document.querySelectorAll(
+    'p,br,li,div,pre,h1,h2,h3,h4,h5,h6,tr,td'
+  )) {
+    node.after(' ');
+  }
+  const { question, root, isArticle } = selectRoots(document, url);
+  const title =
+    selectText(
+      document,
+      '#firstHeading, #question-header h1, .question-hyperlink'
+    ) ||
+    selectText(document, 'h1') ||
+    selectText(document, 'title');
+  const common = {
+    title,
+    description: clean(
+      document
+        .querySelector('meta[name="description"]')
+        ?.getAttribute('content')
+    ),
+    language: document.documentElement?.getAttribute('lang') || '',
+    links: links(root, base),
+  };
+  if (question && question.querySelector(bodySelector)) {
+    return { ...common, ...stackOverflow(document, question) };
+  }
+  if (schema) {
+    return { ...common, ...schema };
+  }
+  if (isArticle) {
+    return { ...common, ...article(root) };
+  }
+  return {
+    ...common,
+    kind: 'page',
+    headings: Array.from(root.querySelectorAll('h1,h2,h3,h4,h5,h6'), text),
+    text: text(root),
+  };
+}
