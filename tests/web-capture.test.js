@@ -43,7 +43,10 @@ const transcript = `shared_dialog_capture
 describe('web-capture shared dialogs', () => {
   it('recovers turn boundaries in demo-memory exports served as plain text', async () => {
     const page = await fetchPage(url, {
-      fetch: async () => new globalThis.Response(memory),
+      fetch: async () =>
+        new globalThis.Response(memory, {
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        }),
     });
     assert.equal(page.structured.kind, 'lino');
     assert.equal(page.source.contentType.split(';')[0], 'text/plain');
