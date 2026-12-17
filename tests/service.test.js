@@ -91,6 +91,51 @@ describe('discovery from page evidence', () => {
     assert.match(dialog.notation, /sourceEvidence/u);
   });
 
+  it('finds the same questions in standalone and embedded JSON-LD graphs', () => {
+    const raw = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'FAQPage',
+          mainEntity: [
+            {
+              '@type': 'Question',
+              name: 'Where?',
+              acceptedAnswer: { text: 'Here.' },
+            },
+            { '@id': '#when' },
+          ],
+        },
+        {
+          '@type': ['https://schema.org/Question'],
+          '@id': '#when',
+          name: 'When?',
+          suggestedAnswer: [{ '@id': '#reply' }],
+        },
+        { '@id': '#reply', '@type': 'Answer', text: 'Today.' },
+        { '@type': 'https://other.example/Question', name: 'Unrelated' },
+      ],
+    });
+    const direct = convertPage(raw, {
+      url,
+      contentType: 'application/ld+json',
+    });
+    const embedded = convertPage(
+      `<script type="application/ld+json">${raw}</script>`,
+      { url }
+    );
+    for (const result of [direct, embedded]) {
+      assert.deepEqual(
+        result.document.questions.map(({ title, answers }) => [title, answers]),
+        [
+          ['Where?', ['Here.']],
+          ['When?', ['Today.']],
+        ]
+      );
+    }
+    assert.equal(embedded.structured.title, 'Where?');
+  });
+
   it('converts REST, OpenAPI YAML, Swagger and GraphQL introspection', () => {
     assert.equal(data({ result: 5 }).document.operations[0].protocol, 'rest');
     const yaml = convertPage(

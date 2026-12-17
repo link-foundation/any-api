@@ -1,5 +1,10 @@
 import { parseHTML } from 'linkedom';
-import { resolveLink, htmlDocument, dataDocument } from './discovery.js';
+import {
+  resolveLink,
+  htmlDocument,
+  dataDocument,
+  schemaQuestions,
+} from './discovery.js';
 
 const clean = (value) => value?.replace(/\s+/gu, ' ').trim() || '';
 function text(node) {
@@ -96,7 +101,6 @@ function stackOverflow(document, question) {
   };
 }
 
-const list = (value) => (Array.isArray(value) ? value : [value]);
 const string = (value) => (typeof value === 'string' ? value : '');
 
 function schemaPost(value) {
@@ -156,23 +160,7 @@ function microdataQuestion(question) {
   };
 }
 
-function schemaAnswers(question) {
-  const answers = [];
-  for (const key of ['acceptedAnswer', 'suggestedAnswer']) {
-    for (const answer of list(question[key])) {
-      if (string(answer?.text)) {
-        answers.push({
-          ...schemaPost(answer),
-          accepted: key === 'acceptedAnswer',
-        });
-      }
-    }
-  }
-  return answers;
-}
-
-// Read embedded data only. Do not fetch contexts or evaluate scripts.
-function* schemaQuestions(document) {
+function* embeddedQuestions(document) {
   for (const script of document.querySelectorAll(
     'script[type="application/ld+json"]'
   )) {
@@ -182,22 +170,17 @@ function* schemaQuestions(document) {
     } catch {
       continue;
     }
-    for (const entry of list(data?.['@graph'] ?? data)) {
-      for (const question of list(entry?.mainEntity ?? entry)) {
-        if (
-          !list(question?.['@type']).includes('Question') ||
-          !string(question.name)
-        ) {
-          continue;
-        }
-        yield {
-          kind: 'question',
-          title: question.name,
-          question: schemaPost(question),
-          tags: [],
-          answers: schemaAnswers(question),
-        };
-      }
+    for (const { question, answers } of schemaQuestions(data)) {
+      yield {
+        kind: 'question',
+        title: question.name,
+        question: schemaPost(question),
+        tags: [],
+        answers: answers.map(({ answer, accepted }) => ({
+          ...schemaPost(answer),
+          accepted,
+        })),
+      };
     }
   }
 }
@@ -267,7 +250,7 @@ export function readHtml(raw, url) {
   const scripts = document.querySelectorAll(
     'script[type="application/json"],script[type="application/vnd.oai.openapi+json"]'
   );
-  const schemas = [...schemaQuestions(document)];
+  const schemas = [...embeddedQuestions(document)];
   const href = document.querySelector('base[href]')?.getAttribute('href');
   const base = (href && resolveLink(href, url)) || url;
   for (const node of document.querySelectorAll(

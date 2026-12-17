@@ -270,18 +270,68 @@ export function dataDocument(data, url, method = 'GET') {
   return { operations, questions };
 }
 
-function dataQuestions(data) {
-  const questions = [];
-  for (const item of many(data?.mainEntity ?? data)) {
-    if (many(item?.['@type']).includes('Question') && string(item.name)) {
-      const answers = [item.acceptedAnswer, item.suggestedAnswer]
-        .flat()
-        .map((a) => string(a?.text))
-        .filter(Boolean);
-      questions.push({ title: item.name, answers, evidence: 'schema.org' });
+function schemaAnswers(question, resolve, budget) {
+  const answers = [];
+  const seen = new Set();
+  for (const key of ['acceptedAnswer', 'suggestedAnswer']) {
+    for (const reference of many(question[key])) {
+      const answer = resolve(reference);
+      if (!string(answer?.text) || seen.has(answer)) {
+        continue;
+      }
+      // Reusing a long answer by ID must not multiply a small input into
+      // an unbounded page. Keep the unexpanded graph in the raw capture.
+      if (answer !== reference) {
+        if (answer.text.length > budget.remaining) {
+          continue;
+        }
+        budget.remaining -= answer.text.length;
+      }
+      seen.add(answer);
+      answers.push({ answer, accepted: key === 'acceptedAnswer' });
     }
   }
-  return questions;
+  return answers;
+}
+
+// Read local graph entries once. Never fetch contexts or dereference remote IDs.
+export function* schemaQuestions(data) {
+  const entries = many(data?.['@graph'] ?? data);
+  const index = new Map();
+  for (const entry of entries) {
+    if (string(entry?.['@id']) && entry['@type']) {
+      index.set(entry['@id'], entry);
+    }
+  }
+  const resolve = (value) =>
+    value?.['@type'] ? value : (index.get(value?.['@id']) ?? value);
+  const budget = { remaining: 4 * 1024 * 1024 };
+  const seen = new Set();
+  for (const entry of entries) {
+    for (const item of many(entry?.mainEntity ?? entry)) {
+      const question = resolve(item);
+      const isQuestion = many(question?.['@type']).some((type) =>
+        [
+          'Question',
+          'https://schema.org/Question',
+          'http://schema.org/Question',
+        ].includes(type)
+      );
+      if (!isQuestion || !string(question.name) || seen.has(question)) {
+        continue;
+      }
+      seen.add(question);
+      yield { question, answers: schemaAnswers(question, resolve, budget) };
+    }
+  }
+}
+
+function dataQuestions(data) {
+  return Array.from(schemaQuestions(data), ({ question, answers }) => ({
+    title: question.name,
+    answers: answers.map(({ answer }) => answer.text),
+    evidence: 'schema.org',
+  }));
 }
 
 function addTurns(data, questions) {
