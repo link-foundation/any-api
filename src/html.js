@@ -63,16 +63,20 @@ function article(root) {
 
 const bodySelector = '.js-post-body, .post-text, [itemprop="text"], .s-prose';
 
+function codeBlocks(body) {
+  return Array.from(
+    body?.querySelectorAll('pre') || [],
+    (block) => block.textContent
+  );
+}
+
 function post(node, idAttribute) {
   const body = node.querySelector(bodySelector);
   const votes = node.querySelector('.js-vote-count, [itemprop="upvoteCount"]');
   return {
     id: node.getAttribute(idAttribute) || '',
     body: text(body),
-    code: Array.from(
-      body?.querySelectorAll('pre') || [],
-      (block) => block.textContent
-    ),
+    code: codeBlocks(body),
     author:
       selectText(node, '.post-signature.owner .user-details a') ||
       selectText(node, '.user-details a, [itemprop="author"]'),
@@ -120,6 +124,56 @@ function schemaPost(value) {
         ? String(value.upvoteCount)
         : string(value.upvoteCount),
     code: [],
+  };
+}
+
+// A question can contain answers, each with its own author and comments.
+// Read properties only from the item's own scope.
+function microdataPost(node) {
+  function property(name) {
+    return Array.from(node.querySelectorAll(`[itemprop="${name}"]`)).find(
+      (element) => element.parentElement.closest('[itemscope]') === node
+    );
+  }
+  const author = property('author');
+  const body = property('text');
+  return {
+    id:
+      node.getAttribute('itemid') ||
+      property('url')?.getAttribute('href') ||
+      node.id,
+    body: text(body),
+    code: codeBlocks(body),
+    author: author
+      ? selectText(author, '[itemprop="name"]') || text(author)
+      : '',
+    score: text(property('upvoteCount')),
+  };
+}
+
+function microdataQuestion(document) {
+  const question = document.querySelector(
+    '[itemscope][itemtype="https://schema.org/Question"],[itemscope][itemtype="http://schema.org/Question"]'
+  );
+  if (!question) {
+    return null;
+  }
+  const title = selectText(question, '[itemprop="name"]');
+  const answers = Array.from(
+    question.querySelectorAll(
+      '[itemprop="acceptedAnswer"],[itemprop="suggestedAnswer"]'
+    ),
+    (node) => ({
+      ...microdataPost(node),
+      accepted: node.getAttribute('itemprop') === 'acceptedAnswer',
+    })
+  );
+  return {
+    kind: 'question',
+    title,
+    question: microdataPost(question),
+    tags: [],
+    answers,
   };
 }
 
@@ -190,6 +244,26 @@ function selectRoots(document, url) {
   };
 }
 
+function metadata(document, root, base) {
+  const title =
+    selectText(
+      document,
+      '#firstHeading, #question-header h1, .question-hyperlink'
+    ) ||
+    selectText(document, 'h1') ||
+    selectText(document, 'title');
+  return {
+    title,
+    description: clean(
+      document
+        .querySelector('meta[name="description"]')
+        ?.getAttribute('content')
+    ),
+    language: document.documentElement?.getAttribute('lang') || '',
+    links: links(root, base),
+  };
+}
+
 export function readHtml(raw, url) {
   const { document } = parseHTML(raw);
   const schema = schemaQuestion(document);
@@ -206,28 +280,13 @@ export function readHtml(raw, url) {
     node.after(' ');
   }
   const { question, root, isArticle } = selectRoots(document, url);
-  const title =
-    selectText(
-      document,
-      '#firstHeading, #question-header h1, .question-hyperlink'
-    ) ||
-    selectText(document, 'h1') ||
-    selectText(document, 'title');
-  const common = {
-    title,
-    description: clean(
-      document
-        .querySelector('meta[name="description"]')
-        ?.getAttribute('content')
-    ),
-    language: document.documentElement?.getAttribute('lang') || '',
-    links: links(root, base),
-  };
+  const common = metadata(document, root, base);
   if (question && question.querySelector(bodySelector)) {
     return { ...common, ...stackOverflow(document, question) };
   }
-  if (schema) {
-    return { ...common, ...schema };
+  const qa = schema || microdataQuestion(document);
+  if (qa) {
+    return { ...common, ...qa };
   }
   if (isArticle) {
     return { ...common, ...article(root) };

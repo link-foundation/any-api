@@ -123,6 +123,21 @@ describe('page semantics', () => {
     parsePage(page);
   });
 
+  it('scopes microdata authors and scores to the post that owns them', () => {
+    const raw = `<div itemscope itemtype="https://schema.org/Question">
+      <h2 itemprop="name">Why?</h2><p itemprop="text">Explain</p>
+      <div itemprop="acceptedAnswer" itemscope><p itemprop="text">Yes</p>
+      <span itemprop="upvoteCount">2</span><span itemprop="author">Ada</span>
+      <div itemprop="comment" itemscope><p itemprop="text">Thanks</p></div></div></div>`;
+    const page = convertPage(raw, { url });
+    expect(page.structured.question.author).toBe('');
+    expect(page.structured.question.score).toBe('');
+    expect(page.structured.answers[0].author).toBe('Ada');
+    expect(page.structured.answers[0].body).toBe('Yes');
+    expect(page.structured.answers[0].accepted).toBe(true);
+    parsePage(page);
+  });
+
   it('keeps arbitrary HTML with inert scripts, filtered links and visible text', () => {
     const raw = `<meta name="description" content="A guide"><main><h1>Guide</h1><script>throw 1</script><style>css</style><p hidden>hidden</p><p>Hi <a href="../start">start</a></p><a href="javascript:void(0)">skip</a></main>`;
     const page = convertPage(raw, { url });
