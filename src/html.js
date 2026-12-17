@@ -1,4 +1,5 @@
 import { parseHTML } from 'linkedom';
+import { resolveLink, htmlDocument, dataDocument } from './discovery.js';
 
 const clean = (value) => value?.replace(/\s+/gu, ' ').trim() || '';
 function text(node) {
@@ -10,22 +11,6 @@ function text(node) {
   return clean(node?.textContent);
 }
 const selectText = (root, selector) => text(root.querySelector(selector));
-
-function resolveLink(href, base) {
-  try {
-    const url = new globalThis.URL(href, base);
-    if (
-      ['http:', 'https:'].includes(url.protocol) &&
-      !url.username &&
-      !url.password
-    ) {
-      return url.href;
-    }
-  } catch {
-    // Invalid references stay in the source.
-  }
-  return null;
-}
 
 function links(root, base) {
   const result = [];
@@ -151,13 +136,7 @@ function microdataPost(node) {
   };
 }
 
-function microdataQuestion(document) {
-  const question = document.querySelector(
-    '[itemscope][itemtype="https://schema.org/Question"],[itemscope][itemtype="http://schema.org/Question"]'
-  );
-  if (!question) {
-    return null;
-  }
+function microdataQuestion(question) {
   const title = selectText(question, '[itemprop="name"]');
   const answers = Array.from(
     question.querySelectorAll(
@@ -177,8 +156,23 @@ function microdataQuestion(document) {
   };
 }
 
+function schemaAnswers(question) {
+  const answers = [];
+  for (const key of ['acceptedAnswer', 'suggestedAnswer']) {
+    for (const answer of list(question[key])) {
+      if (string(answer?.text)) {
+        answers.push({
+          ...schemaPost(answer),
+          accepted: key === 'acceptedAnswer',
+        });
+      }
+    }
+  }
+  return answers;
+}
+
 // Read embedded data only. Do not fetch contexts or evaluate scripts.
-function schemaQuestion(document) {
+function* schemaQuestions(document) {
   for (const script of document.querySelectorAll(
     'script[type="application/ld+json"]'
   )) {
@@ -189,34 +183,23 @@ function schemaQuestion(document) {
       continue;
     }
     for (const entry of list(data?.['@graph'] ?? data)) {
-      const question = entry?.mainEntity ?? entry;
-      if (
-        !list(question?.['@type']).includes('Question') ||
-        !string(question.name)
-      ) {
-        continue;
-      }
-      const answers = [];
-      for (const key of ['acceptedAnswer', 'suggestedAnswer']) {
-        for (const answer of list(question[key])) {
-          if (string(answer?.text)) {
-            answers.push({
-              ...schemaPost(answer),
-              accepted: key === 'acceptedAnswer',
-            });
-          }
+      for (const question of list(entry?.mainEntity ?? entry)) {
+        if (
+          !list(question?.['@type']).includes('Question') ||
+          !string(question.name)
+        ) {
+          continue;
         }
+        yield {
+          kind: 'question',
+          title: question.name,
+          question: schemaPost(question),
+          tags: [],
+          answers: schemaAnswers(question),
+        };
       }
-      return {
-        kind: 'question',
-        title: question.name,
-        question: schemaPost(question),
-        tags: [],
-        answers,
-      };
     }
   }
-  return null;
 }
 
 function selectRoots(document, url) {
@@ -264,9 +247,27 @@ function metadata(document, root, base) {
   };
 }
 
+function embeddedApis(scripts, details, base) {
+  for (const script of scripts) {
+    try {
+      const data = JSON.parse(script.textContent);
+      if (data?.openapi || data?.swagger) {
+        details.operations.push(
+          ...dataDocument(data, base.href || base).operations
+        );
+      }
+    } catch {
+      // Ignore malformed embedded API descriptions.
+    }
+  }
+}
+
 export function readHtml(raw, url) {
   const { document } = parseHTML(raw);
-  const schema = schemaQuestion(document);
+  const scripts = document.querySelectorAll(
+    'script[type="application/json"],script[type="application/vnd.oai.openapi+json"]'
+  );
+  const schemas = [...schemaQuestions(document)];
   const href = document.querySelector('base[href]')?.getAttribute('href');
   const base = (href && resolveLink(href, url)) || url;
   for (const node of document.querySelectorAll(
@@ -275,26 +276,49 @@ export function readHtml(raw, url) {
     node.remove();
   }
   for (const node of document.querySelectorAll(
-    'p,br,li,div,pre,h1,h2,h3,h4,h5,h6,tr,td'
+    'p,br,li,div,pre,summary,dt,dd,h1,h2,h3,h4,h5,h6,tr,td'
   )) {
     node.after(' ');
   }
   const { question, root, isArticle } = selectRoots(document, url);
   const common = metadata(document, root, base);
+  const posts = [
+    ...schemas,
+    ...Array.from(
+      document.querySelectorAll(
+        '[itemscope][itemtype="https://schema.org/Question"],[itemscope][itemtype="http://schema.org/Question"]'
+      ),
+      microdataQuestion
+    ),
+  ];
   if (question && question.querySelector(bodySelector)) {
-    return { ...common, ...stackOverflow(document, question) };
+    posts.unshift({
+      title: common.title,
+      ...stackOverflow(document, question),
+    });
   }
-  const qa = schema || microdataQuestion(document);
-  if (qa) {
-    return { ...common, ...qa };
-  }
-  if (isArticle) {
-    return { ...common, ...article(root) };
-  }
-  return {
-    ...common,
-    kind: 'page',
-    headings: Array.from(root.querySelectorAll('h1,h2,h3,h4,h5,h6'), text),
-    text: text(root),
-  };
+  const questions = posts.map((post) => ({
+    title: post.title || post.question.body,
+    answers: post.answers.map((answer) => answer.body),
+    evidence: post.kind,
+  }));
+  const details = htmlDocument(document, root, base, questions);
+  const seen = new Set();
+  details.questions = details.questions.filter(
+    ({ title }) => title && !seen.has(title) && seen.add(title)
+  );
+  embeddedApis(scripts, details, base);
+  const structured =
+    posts[0] ||
+    (isArticle
+      ? article(root)
+      : {
+          kind: 'page',
+          headings: Array.from(
+            root.querySelectorAll('h1,h2,h3,h4,h5,h6'),
+            text
+          ),
+          text: text(root),
+        });
+  return { structured: { ...common, ...structured }, document: details };
 }

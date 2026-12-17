@@ -1,0 +1,4 @@
+{
+  "url": "https://example.com/help",
+  "raw": "<main><h1>Help</h1><details><summary>Where is the index?</summary><p>Under Guides.</p></details><form action=\"/search\"><input name=\"q\" required></form></main>"
+}
