@@ -61,15 +61,23 @@ The [follow-up request](feedback.json) adds the following requirements. The [int
 - [lino-schema at 2516cd6](https://github.com/link-foundation/lino-schema/tree/2516cd686d4009e204a1f78e876eeec2a34957b8) exports only calculator and delay functions. The npm lookup returned E404. The [upstream discussion and request for generation support](https://github.com/link-foundation/lino-schema/issues/1#issuecomment-7808767093) records the missing syntax, parser and validator. Interoperability with that package cannot be verified. The current schema is JSON Schema 2020-12 in the Links Notation object encoding proposed in that discussion.
 - The published lino-rest-api 0.2.1 selects an explicitly excluded format for `text/lino;q=0,*/*`. The [upstream change](https://github.com/link-foundation/lino-rest-api/pull/13) was present on main. The service ranks the most specific range for each format and handles YAML and XML responses separately. The [upstream report](https://github.com/link-foundation/lino-rest-api/issues/14) covers the release discrepancy and missing serializer extension point.
 
+### Cross-format checks against published captures
+
+The [web-capture demo-memory sample](https://github.com/link-assistant/web-capture/blob/87aba229491768026e568642d9dee5da2a5dd3d6/docs/case-studies/issue-141/raw-data/chatgpt-share-6a3825b9.demo_memory.lino) has SHA-256 `a36cf81e0877cc9e41167de1073094732857095372b59b724c9ac6a858713073`. Its four events produced zero user/reply pairs when treated as plain text or decoded with the generic object codec. The [JS emitter](https://github.com/link-assistant/web-capture/blob/87aba229491768026e568642d9dee5da2a5dd3d6/js/src/shared-dialog.js#L734-L820) and [Rust emitter](https://github.com/link-assistant/web-capture/blob/87aba229491768026e568642d9dee5da2a5dd3d6/rust/src/shared_dialog.rs#L783-L930) use indentation for turn boundaries and backslash escapes for quoted fields. The [HTTP media type request](https://github.com/link-assistant/web-capture/issues/200) records why recognizing the exact profiles under plain text also matters.
+
+For each of `text/plain` and `text/lino`, conversion now gives two pairs. The decoded API view matched both, and JSON and parsed page notation recovered all 1,593 bytes. The [regression cases](../../../../../../tests/web-capture.test.js) check both dialects, repeated evidence and warnings, escaped fields, unsupported responses, unrelated documents and truncated captures. They use small original examples without storing transcript content here.
+
+An FAQ under `@graph` previously yielded a question when embedded in HTML and none when served as `application/ld+json`. A shared local graph reader now resolves question and answer IDs without loading external documents. The service test requires identical names and answers from both forms, including the full Schema.org type URL and an unrelated vocabulary as a negative control. Repeated answer references are deduplicated per question, and reference expansion is bounded to 4,194,304 answer text characters per graph. Raw data retains all references.
+
 ## Reproduction
 
 From the repository root with dependencies installed, run the following in sequence.
 
 ```sh
 node examples/pages.js
-node --test tests/service.test.js tests/pages.test.js tests/index.test.js tests/package-metadata.test.js
-bun test tests/service.test.js tests/pages.test.js
-deno test -A --frozen tests/service.test.js tests/pages.test.js
+node --test tests/service.test.js tests/web-capture.test.js tests/pages.test.js tests/index.test.js tests/package-metadata.test.js
+bun test tests/service.test.js tests/web-capture.test.js tests/pages.test.js
+deno test -A --frozen tests/service.test.js tests/web-capture.test.js tests/pages.test.js
 node bin/example-package-name.js convert examples/capture.json --json
 # With Playwright Chromium installed
 node examples/browser.js

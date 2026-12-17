@@ -53,7 +53,7 @@ Both functions return `{ source, structured, raw, document, notation }`. See the
 | Plain text or invalid structured input       | `text` with the original decoded string and a warning on parse failure                                                                                             |
 | Other or undecodable HTTP bodies             | `binary` with byte count and base64 in `raw`                                                                                                                       |
 
-`convertPage(raw, { url, contentType, requestedUrl })` takes Unicode text and performs no network access or script execution. Supply the final URL for relative links and site recognition. The request URL defaults to it. The default content type is HTML. For [web-capture](https://github.com/link-assistant/web-capture) output, pass the captured HTML, text, Markdown or JSON string with its media type. Shared-dialog JSON retains source evidence and pairs user turns with adjacent replies.
+`convertPage(raw, { url, contentType, requestedUrl })` takes Unicode text and performs no network access or script execution. Supply the final URL for relative links and site recognition. The request URL defaults to it. The default content type is HTML. For [web-capture](https://github.com/link-assistant/web-capture) output, pass the captured HTML, text, Markdown or JSON string with its media type. Shared-dialog JSON and the `shared_dialog_capture` and `demo_memory` Links Notation exports retain source evidence and pair user turns with adjacent replies. The reader recognizes the two indented profiles in `text/plain` and `text/lino` captures. It preserves the original media type and raw transcript, including diagnostics for unsupported captures. Malformed or unrelated plain text stays text.
 
 `fetchPage(url, options)` defaults to 15 seconds and 4 MiB per response. Direct requests omit credentials, follow redirects and record both URLs. Text uses the HTTP charset or UTF-8. Missing content type defaults to HTML. Use `signal`, `timeoutMs`, `maxBytes` and an optional `trace(stage)` callback for cancellation, limits and diagnostics. An injected `fetch` must honor the abort signal and defaults to direct access unless you also supply `render`.
 
@@ -79,7 +79,7 @@ console.log(formatView(pageView(page, 'api')));
 console.log(formatView(pageView(page, 'openapi'), 'json'));
 ```
 
-- `document` includes HTML tables and images, question and answer evidence, and operations found in forms, service links, HTTP examples and embedded descriptions. Discovery also recognizes OpenAPI, Swagger, WSDL 1.1, SOAP 1.1/1.2, GraphQL introspection and LINO service responses. Linked descriptions can be read with another `fetchPage` call. Empty results mean no supported evidence was found. Discovery cannot infer arbitrary server behavior.
+- `document` includes HTML tables and images, question and answer evidence, and operations found in forms, service links, HTTP examples and embedded descriptions. Standalone and embedded JSON-LD share the same Schema.org FAQ reader. It resolves local graph references with a limit of 4,194,304 characters of referenced answer text. Discovery also recognizes OpenAPI, Swagger, WSDL 1.1, SOAP 1.1/1.2, GraphQL introspection and LINO service responses. Linked descriptions can be read with another `fetchPage` call. Empty results mean no supported evidence was found. Discovery cannot infer arbitrary server behavior.
 - `describeApi(page)` includes the service routes, operations, questions and schema. `generateSchema(page)` infers JSON Schema 2020-12 for the observed page record. The default schema representation uses the Links Notation object codec. The upstream `lino-schema` grammar and validator are [still unavailable](https://github.com/link-foundation/lino-schema/issues/1). `generateOpenApi(page)` describes the service in OpenAPI 3.1 with invocation examples, `x-operations` and `x-questions`.
 - Inspect each operation before calling `invokeApi({ ...operation, params: { id: '7' } })` or `invoke request.json`. Values fill path placeholders, then query parameters or URL-encoded POST fields. For SOAP supply the XML envelope as a string in `body` along with the discovered `contentType` and `action`. For GraphQL supply a JSON request string. Invocation returns `{ status, method, page }`, including upstream error responses. Discovery never submits a request on your behalf.
 
@@ -165,6 +165,7 @@ node bin/example-package-name.js add 2 3
 │   ├── pages.js          # HTTP, content conversion and notation
 │   ├── html.js           # HTML extraction
 │   ├── browser.js        # Browser Commander rendering
+│   ├── dialog.js         # web-capture transcript profiles
 │   ├── discovery.js      # Document evidence and API protocols
 │   ├── views.js          # Representations, schemas and descriptions
 │   ├── service.js        # HTTP endpoints
