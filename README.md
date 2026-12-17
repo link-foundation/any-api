@@ -1,12 +1,66 @@
-# js-ai-driven-development-pipeline-template
+# Any API
 
-A comprehensive template for AI-driven JavaScript/TypeScript development with full CI/CD pipeline support.
+Read a web page once and get its original source, structured fields and a [Links Notation](https://github.com/link-foundation/links-notation) document containing both. The JavaScript API accepts live HTTP(S) URLs and saved pages. It runs on Node, Bun and Deno.
 
-This repository publishes the real test package
-`@link-foundation/example-package-name` so the template release pipeline is
-validated end to end with npm trusted publishing.
+## Quick Start
 
-## Features
+From this checkout, install dependencies and try five offline examples. The package and executable retain their existing template names for compatibility.
+
+```bash
+npm ci
+node examples/pages.js
+node bin/example-package-name.js page https://en.wikipedia.org/wiki/JavaScript
+node bin/example-package-name.js page https://example.com/ --json
+```
+
+The CLI prints a Links Notation document by default. With `--json` it prints the full API result. Errors go to stderr with exit code 1.
+
+```js
+import { convertPage, fetchPage } from './src/api.js';
+
+const article = await fetchPage('https://en.wikipedia.org/wiki/JavaScript');
+if (article.structured.kind === 'article') {
+  console.log(article.structured.lead);
+}
+
+const note = convertPage('Hello world', {
+  url: 'https://example.com/note',
+  contentType: 'text/plain',
+});
+console.log(note.notation);
+```
+
+```lino
+page:
+  source (url 'https://example.com/note') (requestedUrl 'https://example.com/note') (contentType text/plain) (encoding text)
+  structured (kind text) (text 'Hello world')
+  raw 'Hello world'
+```
+
+### Page API
+
+Both functions return `{ source, structured, raw, notation }`. See the [type definitions](src/api.d.ts) and [runnable examples](examples/pages.js). Use the same named imports from the installed package root.
+
+| Input                                        | Structured result                                                                                                                                                         |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Wikipedia HTML                               | `article` with title, language, lead paragraphs and ordered sections with heading levels and paragraphs                                                                   |
+| Stack Overflow HTML or a Schema.org question | `question` with the question post, tags and ordered answers, including acceptance, code blocks, scores, authors and IDs where present                                     |
+| Other HTML                                   | `page` with headings and whitespace-normalized text. All HTML kinds include title, language, description and resolved HTTP(S) links from the selected content.            |
+| JSON and +json                               | `json` with a typed tree of members and values. Invalid input, unsafe integers, nonfinite numbers, over 48 nested levels or over 50,000 nodes give `text` with a warning. |
+| Text and XML                                 | `text` with the original decoded string                                                                                                                                   |
+| Other or undecodable HTTP bodies             | `binary` with byte count and base64 in `raw`                                                                                                                              |
+
+- `convertPage(raw, { url, contentType, requestedUrl })` takes Unicode text. Set `url` to the final page URL for site recognition and relative links. The original request URL defaults to it. The default content type is HTML.
+- `fetchPage(url, { signal, timeoutMs, maxBytes, fetch })` defaults to 15 seconds and 4 MiB of streamed body data. It uses native Fetch with credentials omitted, follows redirects and records both URLs. An injected Fetch implementation must honor the abort signal. Text uses the HTTP charset or UTF-8. Missing content type defaults to HTML. Non-success responses, invalid URLs, aborted requests and oversized bodies reject.
+- A single `page:` definition scopes the source, structured fields and raw value. Lists contain ordered `item` links. Use the Links Notation parser to read quoted and encoded references. The `raw` field preserves decoded source before extraction, including scripts, comments and whitespace. Treat it as untrusted and potentially sensitive. Pass the whole record to downstream processors only when appropriate.
+
+The reader handles supplied markup without executing scripts, loading subresources or bypassing access controls. Use saved or rendered HTML for script-only pages or when a site declines automated requests. Extraction reflects the delivered page, including any pagination. Use trusted URLs. For a service accepting outside input, enforce network access controls on the original request and every redirect. The library can reach any host available to the caller.
+
+Read the [case study and verification plan](dev/log/issues/7/pulls/8/README.md) for site evidence, adapter limits and the planned Formal AI handoff.
+
+## Development pipeline
+
+This repository retains the original calculator examples and JavaScript release infrastructure.
 
 - **Multi-runtime support**: Works with Bun, Node.js, and Deno
 - **Universal testing**: Uses [test-anywhere](https://github.com/link-foundation/test-anywhere) for cross-runtime tests
@@ -16,16 +70,6 @@ validated end to end with npm trusted publishing.
 - **Code quality**: ESLint + Prettier with pre-commit hooks via Husky
 - **Package manager agnostic**: Works with bun, npm, yarn, pnpm, and deno
 - **Broken link checks**: Automated link validation with [lychee](https://github.com/lycheeverse/lychee-action) and Web Archive fallback suggestions
-
-## Quick Start
-
-### Using This Template
-
-1. Click "Use this template" on GitHub to create a new repository
-2. Clone your new repository
-3. Update `package.json` with your package name and description
-4. Install dependencies: `bun install`
-5. Start developing!
 
 ### Development
 
@@ -69,8 +113,10 @@ node bin/example-package-name.js add 2 3
 │   └── universal-app/    # React + GitHub Pages + Electron + Capacitor app
 ├── scripts/              # Build and release scripts
 ├── src/                  # Source code
-│   ├── index.js          # Main entry point
-│   └── index.d.ts        # TypeScript definitions
+│   ├── api.js            # Public entry point
+│   ├── pages.js          # HTTP, content conversion and notation
+│   ├── html.js           # HTML extraction
+│   └── api.d.ts          # TypeScript definitions
 ├── tests/                # Test files
 ├── .eslintrc.js          # ESLint configuration
 ├── .prettierrc           # Prettier configuration
