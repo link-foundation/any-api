@@ -82,12 +82,21 @@ describe('pull-request Docker build check', () => {
 
 describe('Docker build configuration', () => {
   it('stays disabled when the repository ships no Dockerfile', () => {
-    const config = evaluateDockerBuildConfig({ cwd: '.', env: {} });
+    const config = evaluateDockerBuildConfig({
+      cwd: 'tests/fixtures',
+      env: {},
+    });
 
     expect(config.enabled).toBe(false);
     expect(config.errors).toEqual([]);
     expect(config.dockerfile).toBe('./Dockerfile');
     expect(config.context).toBe('.');
+  });
+
+  it('builds the shipped service by default', () => {
+    const config = evaluateDockerBuildConfig({ cwd: '.', env: {} });
+    expect(config.enabled).toBe(true);
+    expect(config.dockerfile).toBe('./Dockerfile');
   });
 
   it('fails an explicitly configured missing Dockerfile', () => {

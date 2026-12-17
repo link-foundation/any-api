@@ -32,9 +32,12 @@ function createPrettierBins(dependencies) {
     '#!/bin/sh\nexec node "$(dirname "$0")/../prettier/bin/prettier.cjs" "$@"\n',
     { mode: 0o755 }
   );
+  // When npx invokes the shim by name, cmd can expand %~dp0 to the
+  // working directory. Use the fixture's known formatter path directly.
+  const formatter = join(dependencies, 'prettier', 'bin', 'prettier.cjs');
   writeFileSync(
     join(bin, 'prettier.cmd'),
-    '@echo off\r\nnode "%~dp0..\\prettier\\bin\\prettier.cjs" %*\r\n'
+    `@echo off\r\nnode "${formatter}" %*\r\n`
   );
 }
 

@@ -1,0 +1,13 @@
+{
+  "body": "For example we should be able to provide any page converted to links notation:\n\n- Wikipedia page to notation describing an article\n- StackOverflow page to notation describing question and answers\n- we should think also about more examples\n\nSo we use all the best practices from github.com/link-foundation/meta-language and https://github.com/link-foundation/meta-ontology\n\nAnd later we will try to use https://github.com/link-assistant/formal-ai to actually process everything into structured meta language, at the same time proving raw unstructured variant in the same place\n\nWe need to ensure all changes are correct, consistent, validated, tested, documented, logged and fully meet each and all discussed requirements in deepest and widest possible sense (check issue description and all comments in issue and in pull request, make sure each and every requirement listed before actually checking if they were addressed). All inconsistencies, errors, warnings, false positives and false negatives must be fixed. We must make sure our changes are less wrong. Nothing should be defered or delayed. The scope is the entire repository, every change in one place should also be applied in all places in the codebase and docs. Ensure all CI/CD checks pass.\n\nWe need to collect data related about the issue to this repository, make sure we compile that data to `./dev/log/issues/{i-id}/pulls/{p-id}` folder, and use it to do deep case study analysis (also make sure to search online for additional facts and data), list of each and all requirements from the issue, and propose possible solutions and solution plans for each requirement (we should also check known existing components/libraries online, that solve similar problem or can help in solutions).",
+  "comments": 0,
+  "html_url": "https://github.com/link-foundation/any-api/issues/7",
+  "number": 7,
+  "sub_issues_summary": {
+    "completed": 0,
+    "percent_completed": 0,
+    "total": 0
+  },
+  "title": "We must make sure we can access anything in the internet as an API",
+  "updated_at": "2026-12-17T12:08:36Z"
+}

@@ -1,10 +1,10 @@
 {
   "name": "@link-foundation/example-package-name",
   "version": "0.11.31",
-  "description": "A JavaScript/TypeScript package template for AI-driven development",
+  "description": "Read web pages as Links Notation with structured data and the original source",
   "type": "module",
-  "main": "src/index.js",
-  "types": "src/index.d.ts",
+  "main": "src/api.js",
+  "types": "src/api.d.ts",
   "bin": {
     "example-package-name": "./bin/example-package-name.js"
   },
@@ -17,8 +17,8 @@
   ],
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
-      "import": "./src/index.js"
+      "types": "./src/api.d.ts",
+      "import": "./src/api.js"
     }
   },
   "scripts": {
@@ -44,10 +44,10 @@
     "changeset:status": "changeset status --since=origin/main"
   },
   "keywords": [
-    "template",
+    "links-notation",
     "javascript",
     "typescript",
-    "ai-driven"
+    "web-extraction"
   ],
   "author": "",
   "license": "Unlicense",
@@ -61,7 +61,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/link-foundation/js-ai-driven-development-pipeline-template.git"
+    "url": "git+https://github.com/link-foundation/any-api.git"
   },
   "engines": {
     "node": ">=20.0.0"
@@ -69,6 +69,7 @@
   "devDependencies": {
     "@changesets/cli": "^3.0.3",
     "@eslint/js": "^10.0.1",
+    "ajv": "8.20.0",
     "command-stream": "2.4.0",
     "eslint": "^10.13.0",
     "eslint-config-prettier": "^10.1.8",
@@ -78,8 +79,7 @@
     "lino-arguments": "0.4.0",
     "lint-staged": "^16.4.0",
     "prettier": "^3.6.2",
-    "test-anywhere": "^0.8.48",
-    "yaml": "2.9.1"
+    "test-anywhere": "^0.8.48"
   },
   "lint-staged": {
     "*.{js,mjs,cjs}": [
@@ -105,5 +105,14 @@
     "cross-spawn": "^7.1.0",
     "minimatch@>=7 <=11.0.7": "^11.0.8",
     "glob@>=9 <=14.0.1": "^14.0.2"
+  },
+  "dependencies": {
+    "browser-commander": "0.10.0",
+    "linkedom": "0.18.15",
+    "links-notation": "0.33.0",
+    "lino-rest-api": "0.2.1",
+    "playwright": "1.66.0",
+    "saxes": "6.0.0",
+    "yaml": "2.9.1"
   }
 }
