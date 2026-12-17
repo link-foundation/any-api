@@ -3,6 +3,7 @@ import { quoteReference } from 'links-notation';
 import { decodeFrom } from 'lino-rest-api';
 import { parse as parseYaml } from 'yaml';
 import { xmlDocument, dataDocument } from './discovery.js';
+import { readDialog } from './dialog.js';
 import { renderPage } from './browser.js';
 import { readHtml } from './html.js';
 
@@ -80,8 +81,14 @@ function interpret(raw, url, mediaType, method) {
   if (['text/html', 'application/xhtml+xml'].includes(mediaType)) {
     return readHtml(raw, url);
   }
-  const format = dataFormat(mediaType);
+  let format = dataFormat(mediaType);
   try {
+    const dialog = ['text/plain', 'text/lino'].includes(mediaType)
+      ? readDialog(raw)
+      : null;
+    if (dialog) {
+      format = 'lino';
+    }
     if (format === 'xml') {
       return xmlDocument(raw, url.href, method);
     }
@@ -90,7 +97,7 @@ function interpret(raw, url, mediaType, method) {
         format === 'yaml'
           ? parseYaml(raw, { maxAliasCount: 0, logLevel: 'error' })
           : format === 'lino'
-            ? decodeFrom(raw, mediaType)
+            ? (dialog ?? decodeFrom(raw, mediaType))
             : JSON.parse(raw);
       const root = jsonNode(data);
       return {
